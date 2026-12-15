@@ -363,8 +363,11 @@ def read_all_alti_files(
     liste_altimeter_files: list[str],
     altidatabase: str,
     conf: dict,
-) -> tuple[xr.Dataset, cKDTree]:
+) -> tuple[xr.Dataset | None, cKDTree | None]:
     """Read altimeter files and prepare for spatial matching.
+
+    Files without any measurement (zero-length ``time``, e.g. some CMEMS NRT
+    files) are skipped.
 
     Args:
         liste_altimeter_files: List of altimeter file paths.
@@ -372,7 +375,8 @@ def read_all_alti_files(
         conf: Configuration dictionary.
 
     Returns:
-        Tuple of altimeter dataset and KDTree for spatial queries.
+        Tuple of altimeter dataset and KDTree for spatial queries, or
+        ``(None, None)`` when no file holds any (good) altimeter point.
 
     Raises:
         ValueError: If altidatabase is not 'cci' or 'cmems'.
@@ -399,7 +403,14 @@ def read_all_alti_files(
         counter["total_alti_file_read"] += 1
         if ii == 0:
             logger.info("example of altimeter file used: %s", liste_altimeter_files[ii])
-        tmpds, pct_good = fctpreprocess(xr.open_dataset(liste_altimeter_files[ii]))
+        rawds = xr.open_dataset(liste_altimeter_files[ii])
+        if rawds.sizes.get("time", 0) == 0:
+            logger.warning(
+                "empty altimeter file skipped: %s", liste_altimeter_files[ii]
+            )
+            counter["total_alti_file_empty"] += 1
+            continue
+        tmpds, pct_good = fctpreprocess(rawds)
         tmpds = drop_extra_coords(tmpds, ("time", lon_varname, lat_varname))
         all_pct_good.append(pct_good)
         if len(tmpds["time"]) > 0:
@@ -407,6 +418,13 @@ def read_all_alti_files(
             tmp_cat_alti_ds.append(tmpds)
         else:
             counter["total_alti_file_filteredout_on_swh_quality"] += 1
+    if not tmp_cat_alti_ds:
+        logger.warning(
+            "no altimeter point in the %d file(s) of the time window: %s",
+            len(liste_altimeter_files),
+            dict(counter),
+        )
+        return None, None
     logger.info(
         "average percentage of alti data good overall: %1.1f%%", np.mean(all_pct_good)
     )
@@ -904,8 +922,10 @@ def drop_duplicated_time_sar(sar_dataset_safe: xr.Dataset, safewv: str) -> xr.Da
         Dataset with a unique ``time_sar`` index.
 
     Examples:
-        >>> t = np.array(["2014-11-13T03:42:12"] * 2 + ["2014-11-13T03:42:20"],
-        ...              dtype="datetime64[ns]")
+        >>> t = np.array(
+        ...     ["2014-11-13T03:42:12"] * 2 + ["2014-11-13T03:42:20"],
+        ...     dtype="datetime64[ns]",
+        ... )
         >>> ds = xr.Dataset({"x": ("time_sar", [1, 2, 3])}, coords={"time_sar": t})
         >>> drop_duplicated_time_sar(ds, "a.SAFE")["x"].values.tolist()
         [3]

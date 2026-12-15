@@ -54,3 +54,41 @@ def test_drop_extra_coords_keeps_requested():
     out = drop_extra_coords(ds, ("time", "lon"))
     assert sorted(out.coords) == ["lon", "time"]
     assert "swh" in out
+
+
+def _cmems_file(path, t0, n):
+    """Write a minimal CMEMS L3 altimeter file with ``n`` measurements (0 = empty)."""
+    time = pd.date_range(t0, periods=n, freq="1s")
+    ds = xr.Dataset(
+        {"VAVH": ("time", np.full(n, 2.0, dtype="float32"))},
+        coords={
+            "time": time,
+            "longitude": ("time", np.linspace(10.0, 10.4, n)),
+            "latitude": ("time", np.linspace(40.0, 40.4, n)),
+        },
+        attrs={"software_version": "test"},
+    )
+    ds.to_netcdf(path)
+    return str(path)
+
+
+def test_read_all_alti_files_skips_empty_cmems_file(tmp_path):
+    """A CMEMS NRT file with no measurement no longer makes the day fail."""
+    files = [
+        _cmems_file(tmp_path / "a.nc", "2026-12-10T00:00:00", 5),
+        _cmems_file(tmp_path / "empty.nc", "2026-12-10T01:00:00", 0),
+        _cmems_file(tmp_path / "b.nc", "2026-12-10T02:00:00", 5),
+    ]
+    ds, tree = read_all_alti_files(files, "cmems", {})
+    assert ds.sizes["time"] == 10
+    assert tree.n == 10
+    assert "empty.nc" not in set(ds["fname"].values)
+
+
+def test_read_all_alti_files_only_empty_files(tmp_path):
+    """Only empty files: no dataset, no tree, no exception."""
+    files = [
+        _cmems_file(tmp_path / "e1.nc", "2026-12-10T00:00:00", 0),
+        _cmems_file(tmp_path / "e2.nc", "2026-12-10T01:00:00", 0),
+    ]
+    assert read_all_alti_files(files, "cmems", {}) == (None, None)
