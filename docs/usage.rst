@@ -36,7 +36,7 @@ Options:
    * - ``--sat``
      - SAR mission, e.g. ``S1A`` or ``S1B`` (required).
    * - ``--alt``
-     - Altimeter(s), ``cmems_<mission>`` or ``cci_<mission>`` (required).
+     - Altimeter(s), ``cmems_<mission>``, ``cci_<mission>`` or ``c3s_<mission>`` (required).
        CMEMS: SARAL, cryosat-2, CFOSAT, Jason-3, Sentinel-3A/B, HY2B, HY2C,
        Sentinel-6A, SWOT-Nadir. CCI: cryosat-2, jason-2, jason-3,
        sentinel-3a/b, saral, sentinel-6... Several altimeters (space or comma
@@ -76,12 +76,14 @@ The config file (YAML) provides the data locations and matching thresholds:
    subset_alti_name_dir: "cmems_obs-wave_glo_phy-swh_nrt_%s-l3_PT1S"
    cmems_dir: "/path/to/cmems/wave/WAVE_GLO_PHY_SWH_L3_NRT_014_001/"
    cci_alti_dir: "/path/to/cci/seastate/v5/"
+   c3s_alti_dir: "/path/to/c3s-wave/l2p_interim/"
    delta_dist_km: 30
    delta_t_minutes: 25
 
 - ``path_SAR``: root of the ESA S1 Level-2 ``WV/OCN`` tree
   (``<sat>_WV_OCN__2S/<year>/<doy>/*.SAFE``).
-- ``cmems_dir`` / ``cci_alti_dir``: roots of the altimeter datasets.
+- ``cmems_dir`` / ``cci_alti_dir`` / ``c3s_alti_dir``: roots of the altimeter datasets.
+  Without ``c3s_alti_dir``, ``--alt all`` skips the C3S altimeters.
 - ``delta_dist_km``: maximum SAR–altimeter distance (km).
 - ``delta_t_minutes``: maximum SAR–altimeter time gap (minutes).
 

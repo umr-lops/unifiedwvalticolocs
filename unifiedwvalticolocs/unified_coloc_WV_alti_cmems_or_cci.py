@@ -32,6 +32,7 @@ from tqdm import tqdm
 
 import unifiedwvalticolocs
 from unifiedwvalticolocs.utils import (
+    POSSIBLES_C3S_ALTI,
     POSSIBLES_CCI_ALTI,
     POSSIBLES_CMEMS_ALTI,
     all_altimeters,
@@ -67,6 +68,13 @@ error_altidb = "altidb %s not handled"
 VAR_NAMES = {
     "cci": {
         "swh_varname": "swh_denoised",
+        "lon_varname": "lon",
+        "lat_varname": "lat",
+    },
+    # C3S interim: swh_denoised is NOT bias corrected (it is in CCI v5), the equivalent of
+    # the CCI v5 swh_denoised is swh_adjusted_denoised.
+    "c3s": {
+        "swh_varname": "swh_adjusted_denoised",
         "lon_varname": "lon",
         "lat_varname": "lat",
     },
@@ -151,28 +159,65 @@ def step_1_temp_match_cci(
     return final_list_alti
 
 
+def step_1_temp_match_c3s(
+    date_sar_dt: datetime.datetime,
+    path_altimeters: str,
+    acro_alti: str,
+) -> list[str]:
+    """Get the C3S interim altimeter files in the range [D-1, D+1] around SAR acquisition.
+
+    Args:
+        date_sar_dt: SAR acquisition time.
+        path_altimeters: Root of the C3S interim dataset
+            (``<mission generation>/<year>/<day of year>/*.nc``).
+        acro_alti: Altimeter acronym (e.g., 'jason-3').
+
+    Returns:
+        List of paths to matching altimeter files.
+    """
+    subdir, satellite = POSSIBLES_C3S_ALTI[acro_alti]
+    files = []
+    for offset in (-1, 0, 1):
+        dd = date_sar_dt + datetime.timedelta(days=offset)
+        files += sorted(
+            glob.glob(
+                os.path.join(
+                    path_altimeters,
+                    subdir,
+                    dd.strftime("%Y"),
+                    dd.strftime("%j"),
+                    f"ESACCI-SEASTATE-L2P-SWH-{satellite}-{dd.strftime('%Y%m%d')}T*.nc",
+                )
+            )
+        )
+    logger.debug("nb C3S files alti to read: %s", len(files))
+    return files
+
+
 def step_1_temp_match(
     date_sar_dt: datetime.datetime,
     path_altimeters: str,
     acro_alti: str,
     altidb: str,
 ) -> list[str]:
-    """Wrapper to handle both CMEMS and CCI altimeter databases.
+    """Wrapper to handle the CMEMS, CCI and C3S altimeter databases.
 
     Args:
         date_sar_dt: SAR acquisition time.
         path_altimeters: Path to altimeter dataset.
         acro_alti: Altimeter acronym.
-        altidb: 'cci' or 'cmems'.
+        altidb: 'cci', 'c3s' or 'cmems'.
 
     Returns:
         List of paths to matching altimeter files.
 
     Raises:
-        ValueError: If altidb is not 'cci' or 'cmems'.
+        ValueError: If altidb is not 'cci', 'c3s' or 'cmems'.
     """
     if altidb == "cci":
         return step_1_temp_match_cci(date_sar_dt, path_altimeters, acro_alti)
+    elif altidb == "c3s":
+        return step_1_temp_match_c3s(date_sar_dt, path_altimeters, acro_alti)
     elif altidb == "cmems":
         return step_1_temp_match_cmems(date_sar_dt, path_altimeters, acro_alti)
     else:
@@ -371,7 +416,7 @@ def read_all_alti_files(
 
     Args:
         liste_altimeter_files: List of altimeter file paths.
-        altidatabase: 'cci' or 'cmems'.
+        altidatabase: 'cci', 'c3s' or 'cmems'.
         conf: Configuration dictionary.
 
     Returns:
@@ -379,10 +424,10 @@ def read_all_alti_files(
         ``(None, None)`` when no file holds any (good) altimeter point.
 
     Raises:
-        ValueError: If altidatabase is not 'cci' or 'cmems'.
+        ValueError: If altidatabase is not 'cci', 'c3s' or 'cmems'.
     """
     counter = defaultdict(int)
-    if altidatabase == "cci":
+    if altidatabase in ("cci", "c3s"):
         lon_varname = "lon"
         lat_varname = "lat"
     elif altidatabase == "cmems":
@@ -434,6 +479,8 @@ def read_all_alti_files(
 
     if altidatabase == "cci":
         version_database = os.path.basename(conf["cci_alti_dir"].rstrip("/"))
+    elif altidatabase == "c3s":
+        version_database = "c3s_" + os.path.basename(conf["c3s_alti_dir"].rstrip("/"))
     elif altidatabase == "cmems":
         tmpds = xr.open_dataset(liste_altimeter_files[0])
         version_database = tmpds.attrs.get("software_version", "unknown")
@@ -646,7 +693,7 @@ def step_3_closer_temp_match(
         sar_dataset: WV dataset.
         subset_alti: Subset of the initial altimeter dataset (space window).
         delta_t_max_minutes: Time window in minutes.
-        altidb: 'cci' or 'cmems'.
+        altidb: 'cci', 'c3s' or 'cmems'.
         cpt: Counter.
         delta_dist_km: Space window in km, only written in the metadata.
 
@@ -769,7 +816,7 @@ def save_coloc_netcdf_file(ds_colocations: xr.Dataset, output_nc_file: str) -> b
                 "colocation_publisher_url": "https://www.umr-lops.fr/",
                 "colocation_publisher_email": "lops-siam@listes.ifremer.fr",
                 "colocation_product_description": "colocations between Sentinel-1 WV"
-                " and altimeter coming from CCI sea state or CMEMS database",
+                " and altimeter coming from CCI sea state, C3S interim or CMEMS database",
                 "colocation_library_version": unifiedwvalticolocs.__version__,
                 "colocation_library_url": "https://github.com/umr-lops/unifiedwvalticolocs",
             }
@@ -1028,7 +1075,7 @@ def treat_one_measurement_wv(
         date_sar_dt: WV starting measurement date.
         ds_alti: Altimeter data.
         tree_alti: KDTree for altimeter points.
-        altidb: Altimeter database name ('cci' or 'cmems').
+        altidb: Altimeter database name ('cci', 'c3s' or 'cmems').
         coloc_listing: Dictionary to store filepath listing.
         cpt: Counter.
         conf: Configuration parameters.
@@ -1086,7 +1133,7 @@ def treat_one_safe_wv(
         safewv: Path to the SAFE OCN WV to process.
         ds_alti: Altimeter dataset.
         tree_alti: Spatial tree for altimeter data.
-        altidb: Altimeter database name ('cci' or 'cmems').
+        altidb: Altimeter database name ('cci', 'c3s' or 'cmems').
         coloc_listing: Dictionary to store colocation listing.
         cpt: Counter.
         conf: Configuration dictionary.
@@ -1182,7 +1229,7 @@ def get_path_alti(altidb: str, alt: str, conf: dict) -> tuple[str, str, str]:
     """Get path, acronym, and Hs variable name for a specific altimeter.
 
     Args:
-        altidb: 'cci' or 'cmems'.
+        altidb: 'cci', 'c3s' or 'cmems'.
         alt: Altimeter name (e.g., 'cci_jason-3').
         conf: Configuration dictionary.
 
@@ -1190,7 +1237,7 @@ def get_path_alti(altidb: str, alt: str, conf: dict) -> tuple[str, str, str]:
         Tuple of (path_altimeter, acronym_alti_path_ifr, swh_varname).
 
     Raises:
-        ValueError: If altidb is not 'cci' or 'cmems'.
+        ValueError: If altidb is not 'cci', 'c3s' or 'cmems'.
     """
     cmems_dir = conf["cmems_dir"]
     subset_alti_name_dir = conf["subset_alti_name_dir"]
@@ -1203,7 +1250,11 @@ def get_path_alti(altidb: str, alt: str, conf: dict) -> tuple[str, str, str]:
     mission = alt.partition("_")[2]
     if altidb == "cci":
         path_altimeter = os.path.join(PATH_ALT[altidb])
-        swh_varname = "swh_denoised"
+        swh_varname = VAR_NAMES[altidb]["swh_varname"]
+        acronym_alti_path_ifr = mission
+    elif altidb == "c3s":
+        path_altimeter = conf["c3s_alti_dir"]
+        swh_varname = VAR_NAMES[altidb]["swh_varname"]
         acronym_alti_path_ifr = mission
     elif altidb == "cmems":
         path_altimeter = os.path.join(PATH_ALT[altidb] % POSSIBLES_CMEMS_ALTI[mission])
@@ -1534,7 +1585,11 @@ def core_coloc_day(
     Returns:
         Tuple (counters per altimeter, altimeters that failed).
     """
+    all_requested = alts == ["all"]
     alts = altimeters_of_day(day_analyzed, sarunit, alts)
+    if all_requested and "c3s_alti_dir" not in conf:
+        logger.warning("no c3s_alti_dir in the configuration: C3S altimeters skipped")
+        alts = [alt for alt in alts if not alt.startswith("c3s_")]
     todo = [
         alt
         for alt in alts
