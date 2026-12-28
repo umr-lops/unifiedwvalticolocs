@@ -55,11 +55,11 @@ class TestDateWindows:
             date_window_for("cci_cryosat-2", "S9X")
 
     def test_all_altimeters(self):
-        """26 alts: 16 CCI + 10 CMEMS, all prefixed."""
+        """34 alts: 16 CCI + 8 C3S + 10 CMEMS, all prefixed."""
         alts = all_altimeters()
-        assert len(alts) == 26
+        assert len(alts) == 34
         assert alts == sorted(alts)
-        assert all(a.startswith(("cci_", "cmems_")) for a in alts)
+        assert all(a.startswith(("cci_", "c3s_", "cmems_")) for a in alts)
 
 
 # ---------------------------------------------------------------------------

@@ -47,6 +47,20 @@ POSSIBLES_CCI_ALTI: dict[str, tuple[str, str]] = {
     "topex-poseidon_topex": ("topex-poseidon_topex", "Topex-Poseidon"),
 }
 
+# C3S interim L2P (CCI v5 processor, near real time): key -> (glob of the mission
+# generation subdirs, satellite name as it appears in filenames). The generation suffix
+# changes with the input GDR baseline (jason-3g, cryosat-2e then cryosat-2f...).
+POSSIBLES_C3S_ALTI: dict[str, tuple[str, str]] = {
+    "cfosat": ("cfosat*", "CFOSAT"),
+    "cryosat-2": ("cryosat-2*", "CryoSat-2"),
+    "jason-3": ("jason-3*", "Jason-3"),
+    "saral": ("saral*", "SARAL"),
+    "sentinel-3_a": ("sentinel-3_a*", "Sentinel-3_A"),
+    "sentinel-3_b": ("sentinel-3_b*", "Sentinel-3_B"),
+    "sentinel-6_a": ("sentinel-6_a*", "Sentinel-6_A"),
+    "swot": ("swot*", "SWOT"),
+}
+
 # CMEMS WAVE L3 NRT: key -> product subdir acronym (subset_alti_name_dir % acronym)
 POSSIBLES_CMEMS_ALTI: dict[str, str] = {
     "CFOSAT": "cfo",
@@ -69,6 +83,7 @@ def all_altimeters() -> list[str]:
         Sorted list, e.g. ``["cci_cryosat-2", ..., "cmems_Jason-3"]``.
     """
     names = [f"cci_{k}" for k in POSSIBLES_CCI_ALTI]
+    names += [f"c3s_{k}" for k in POSSIBLES_C3S_ALTI]
     names += [f"cmems_{k}" for k in POSSIBLES_CMEMS_ALTI]
     return sorted(names)
 
@@ -111,6 +126,19 @@ CCI_MISSION_DATES: dict[str, tuple[datetime.date, datetime.date | None]] = {
     "topex-poseidon_topex": (_d(1992, 10, 13), _d(2005, 10, 4)),
 }
 
+# C3S interim L2P: first day available per mission (checked 2026-12-23); it takes over
+# from CCI v5, which stops at the end of 2025.
+C3S_MISSION_DATES: dict[str, tuple[datetime.date, datetime.date | None]] = {
+    "cfosat": (_d(2026, 1, 1), None),
+    "cryosat-2": (_d(2026, 1, 1), None),
+    "jason-3": (_d(2025, 9, 23), None),
+    "saral": (_d(2025, 10, 20), None),
+    "sentinel-3_a": (_d(2026, 1, 1), None),
+    "sentinel-3_b": (_d(2026, 1, 1), None),
+    "sentinel-6_a": (_d(2025, 9, 8), None),
+    "swot": (_d(2025, 3, 12), None),
+}
+
 # CMEMS WAVE L3 NRT (product WAVE_GLO_PHY_SWH_L3_NRT_014_001): every mission
 # starts 2019-10-01 and updates daily up to now.
 CMEMS_MISSION_DATES: dict[str, tuple[datetime.date, datetime.date | None]] = {
@@ -150,10 +178,14 @@ def date_window_for(
     altidb, _, mission = alt.partition("_")
     if altidb == "cci":
         alt_window = CCI_MISSION_DATES[mission]
+    elif altidb == "c3s":
+        alt_window = C3S_MISSION_DATES[mission]
     elif altidb == "cmems":
         alt_window = CMEMS_MISSION_DATES[mission]
     else:
-        raise KeyError(f"altidb {altidb!r} not handled (expected 'cci' or 'cmems')")
+        raise KeyError(
+            f"altidb {altidb!r} not handled (expected 'cci', 'c3s' or 'cmems')"
+        )
 
     sar_window = SAR_MISSION_DATES[sar_unit.upper()]
 

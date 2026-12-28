@@ -24,7 +24,8 @@ space and time:
    ``hs_alti_mean``, ``hs_alti_median``, ``hs_alti_std`` (ddof=1, NaN with
    fewer than 2 points) and ``hs_alti_count`` (number of finite Hs values).
 5. **Merge & save** — merge the matched altimeter variables (e.g.
-   ``swh_denoised`` for CCI, ``VAVH`` for CMEMS) with the WV variables into
+   ``swh_denoised`` for CCI, ``swh_adjusted_denoised`` for C3S interim, whose
+   ``swh_denoised`` is not bias corrected, ``VAVH`` for CMEMS) with the WV variables into
    one Dataset and write the daily NetCDF plus a ``.lst`` file listing the
    altimeter files used per WV measurement.
 

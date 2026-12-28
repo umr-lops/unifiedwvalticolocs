@@ -344,6 +344,7 @@ class TestGetPathAlti:
         "cmems_dir": "/x/",
         "subset_alti_name_dir": "y_%s",
         "cci_alti_dir": "/c/",
+        "c3s_alti_dir": "/i/",
     }
 
     @pytest.mark.parametrize("alt", all_altimeters())
